@@ -1,50 +1,94 @@
-# Welcome to your Expo app 👋
+# HealthHub
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Persönliche Single-User Android-App für Tonis Gesundheits-Routinen (Training, Mobility, Symptome, Supplements, Schlaf). Daten liegen in Supabase.
 
-## Get started
+## Stack
 
-1. Install dependencies
+- Expo SDK 54 (managed) · React Native 0.81 · TypeScript strict
+- Expo Router (file-based, Bottom Tabs)
+- NativeWind v4 · Tailwind 3.4
+- @supabase/supabase-js mit `expo-secure-store`-Persistenz
+- `date-fns` + `date-fns-tz` (Europe/Berlin Locale)
 
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Setup auf einem neuen Rechner
 
 ```bash
-npm run reset-project
+npm install
+cp .env.example .env
+# .env mit echten Supabase-Werten füllen:
+#   EXPO_PUBLIC_SUPABASE_URL=https://<projekt>.supabase.co
+#   EXPO_PUBLIC_SUPABASE_ANON_KEY=<anon-key>
+
+npm run android   # Android-Emulator oder verbundenes Gerät
+# oder
+npm start         # Metro, dann Expo Go scannen
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Voraussetzungen: Node 20+, Android Studio (für Emulator) oder physisches Android-Gerät mit Expo Go.
 
-## Learn more
+## Projektstruktur
 
-To learn more about developing your project with Expo, look at the following resources:
+```
+app/
+├── _layout.tsx              Root-Layout, Auth-Gate, ruft generate_sessions
+├── (auth)/
+│   ├── _layout.tsx
+│   └── login.tsx            Email/Passwort, Session in SecureStore
+├── (tabs)/
+│   ├── _layout.tsx          Bottom Tabs
+│   ├── index.tsx            Heute
+│   ├── plan.tsx             Wochenplan + Wochen-Navigation
+│   └── tracking.tsx         Symptome · Supplements · Schlaf
+└── session/
+    └── [id].tsx             Session-Detail mit Sätze-Tracking
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+components/
+├── SessionCard.tsx          Karte für eine Session (Heute)
+├── WeekRow.tsx              Tageszeile im Wochenplan (expandierbar)
+├── ExerciseItem.tsx         Übung + Sätze-Grid + Longpress-Log + Alternativen
+├── SymptomLogger.tsx        Bottom-Sheet
+└── SupplementLogger.tsx     Bottom-Sheet
 
-## Join the community
+lib/
+├── supabase.ts              Supabase-Client mit SecureStore-Adapter
+├── auth.tsx                 AuthProvider + useAuth
+├── types.ts                 DB-Row-Types
+└── date-utils.ts            Berlin-Zeitzone-Helpers, KW, day_of_week-Mapping
 
-Join our community of developers creating universal apps.
+constants/
+└── colors.ts                Dark-Theme-Palette + Kategorie-Farben
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Konventionen
+
+- Daten-Reload bei Screen-Focus via `useFocusEffect`
+- Optimistische Updates für Supplement-Toggle (Symptom/Sätze sind ein Tap)
+- Fehler über `Alert.alert`, Erfolg subtil oder gar nicht
+- DB-Datum (`YYYY-MM-DD`) wird mit `parseDbDate` → Berlin lokalisiert
+- Wochenplan-`day_of_week` (0=Mo, 6=So) ≠ JS `getDay()` (0=So); Helper in `date-utils.ts`
+
+## Was bewusst NICHT drin ist
+
+- Onboarding, Sign-Up, Passwort-Reset (Account legt Toni im Supabase-Dashboard an)
+- Settings, Charts, Statistiken
+- Notifications, Offline-Modus, Sync-Indikatoren
+- iOS-Build (nur Android)
+- Mehrsprachigkeit (alles auf Deutsch)
+
+## DB-Voraussetzungen
+
+Folgendes muss in Supabase existieren (siehe `docs/briefing.md` Anhang A):
+
+- Tabellen: `routines`, `exercises`, `routine_items`, `weekly_schedule`, `sessions`, `session_logs`, `symptom_types`, `symptom_logs`, `supplements`, `supplement_logs`, `sleep_logs`
+- Views: `v_today_sessions`, `v_current_week_sessions`
+- RPC-Funktion: `generate_sessions(days_ahead int)`
+- Mindestens ein Auth-User mit Email/Passwort
+- RLS-Policies, die dem eingeloggten User Zugriff geben (sonst kommt nichts zurück)
+
+## Re-Generate Types aus Supabase (optional)
+
+```bash
+npx supabase gen types typescript --project-id xqruwdefdveygmftdkym > lib/types.generated.ts
+```
+
+Aktuell sind die Types in `lib/types.ts` von Hand gepflegt — der `createClient`-Aufruf bleibt **untypisiert**, weil das `Database`-Generic von supabase-js eine bestimmte Form erwartet (Relationships-Arrays etc.). Wenn du dauerhaft volle Typsicherheit willst, generierte Datei einbinden und `createClient<Database>` benutzen.
